@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 语音转写 · 三要素分析 · 多屏同步</title>
+    <!-- PeerJS 实时通信 -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(145deg, #f0f4ff, #d9e2f7);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1100px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(16px);
+            border-radius: 32px;
+            padding: 28px 32px 36px;
+            box-shadow: 0 25px 50px -10px rgba(0, 20, 60, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        h1 {
+            font-size: 26px;
+            font-weight: 700;
+            color: #1a2b4a;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        h1 small {
+            font-size: 14px;
+            font-weight: 400;
+            color: #5a6e8a;
+            margin-left: auto;
+        }
+        .subtitle {
+            color: #4a5f7a;
+            font-size: 15px;
+            border-left: 4px solid #3b82f6;
+            padding-left: 16px;
+            margin: 6px 0 20px 0;
+            background: rgba(59, 130, 246, 0.06);
+            border-radius: 0 12px 12px 0;
+            line-height: 1.6;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 24px;
+        }
+        @media (max-width: 800px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 18px 20px 22px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            margin-bottom: 18px;
+        }
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: #1a2b4a;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .badge {
+            background: #3b82f6;
+            color: white;
+            font-size: 11px;
+            padding: 0 12px;
+            border-radius: 20px;
+            line-height: 22px;
+            font-weight: 500;
+        }
+        #qrcode {
+            display: flex;
+            justify-content: center;
+            padding: 6px 0;
+        }
+        #qrcode canvas,
+        #qrcode img {
+            border-radius: 12px;
+            background: white;
+            padding: 8px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+        }
+        .room-info {
+            text-align: center;
+            font-size: 13px;
+            color: #5a6e8a;
+            margin-top: 6px;
+        }
+        .room-info strong {
+            color: #1a2b4a;
+            font-weight: 600;
+        }
+        .btn {
+            padding: 10px 22px;
+            border: none;
+            border-radius: 40px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+        }
+        .btn:active {
+            transform: scale(0.96);
+        }
+        .btn-primary {
+            background: #1a2b4a;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #243b60;
+            box-shadow: 0 6px 20px rgba(26, 43, 74, 0.25);
+        }
+        .btn-primary.recording {
+            background: #dc2626;
+        }
+        .btn-primary.recording:hover {
+            background: #b91c1c;
+        }
+        .btn-outline {
+            background: transparent;
+            color: #1a2b4a;
+            border: 2px solid #d0d9e8;
+        }
+        .btn-outline:hover {
+            background: #f0f4ff;
+            border-color: #a0b0c8;
+        }
+        .btn-success {
+            background: #16a34a;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #15803d;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 6px;
+        }
+        .status-dot {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #9ca3af;
+            transition: 0.3s;
+        }
+        .status-dot.active {
+            background: #22c55e;
+            animation: pulse-dot 1.2s infinite;
+        }
+        @keyframes pulse-dot {
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.5;
+                transform: scale(0.85);
+            }
+        }
+        .transcript-box {
+            background: #f8faff;
+            border-radius: 16px;
+            padding: 14px 16px;
+            min-height: 120px;
+            max-height: 220px;
+            overflow-y: auto;
+            font-size: 15px;
+            line-height: 1.7;
+            color: #1a2b4a;
+            border: 1px solid #e8edf6;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .transcript-box .placeholder {
+            color: #9aafca;
+            font-style: italic;
+        }
+        .transcript-box .interim {
+            color: #6b8ab0;
+            font-style: italic;
+        }
+        .analysis-box {
+            margin-top: 14px;
+            padding: 14px 16px;
+            border-radius: 16px;
+            background: #f8faff;
+            border: 1px solid #e8edf6;
+            min-height: 70px;
+            font-size: 14px;
+            line-height: 1.8;
+        }
+        .analysis-box .empty {
+            color: #9aafca;
+            font-style: italic;
+        }
+        .analysis-box .detail-item {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            padding: 2px 0;
+        }
+        .analysis-box .detail-item .icon {
+            font-size: 18px;
+        }
+        .connection-status {
+            padding: 8px 12px;
+            border-radius: 30px;
+            font-size: 13px;
+            font-weight: 500;
+            display: inline-block;
+            margin-bottom: 8px;
+        }
+        .status-online {
+            background: #dcfce7;
+            color: #16a34a;
+        }
+        .status-offline {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        .status-waiting {
+            background: #fef9c3;
+            color: #ca8a04;
+        }
+        .peer-id {
+            font-size: 12px;
+            color: #6b8ab0;
+            word-break: break-all;
+            background: #eef2f8;
+            padding: 4px 12px;
+            border-radius: 30px;
+        }
+        @media (max-width: 600px) {
+            .container {
+                padding: 16px;
+            }
+            .btn {
+                padding: 8px 16px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>
+            🎙️ AI 语音转写 · 三要素分析
+            <small>多屏实时同步</small>
+        </h1>
+        <div class="subtitle">
+            说话即转文字 · 自动检测「中心意思 · 具体内容 · 感受」 · 手机扫码同步显示
+        </div>
+
+        <!-- 连接状态条 -->
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+            <span class="connection-status status-waiting" id="connStatus">⏳ 等待连接...</span>
+            <span class="peer-id" id="peerIdDisplay">本机 ID: 未初始化</span>
+            <span style="margin-left:auto;font-size:13px;color:#5a6e8a;" id="clientCount">已连接设备: 0</span>
+        </div>
+
+        <div class="grid">
+            <!-- 左栏：二维码 + 控制 -->
+            <div class="left-col">
+                <div class="card">
+                    <div class="card-title">
+                        📱 扫码连接
+                        <span class="badge">动态码</span>
+                    </div>
+                    <div id="qrcode"></div>
+                    <div class="room-info">
+                        房间号：<strong id="roomIdDisplay">生成中...</strong>
+                        <br>
+                        <span style="font-size:12px;">手机扫码后自动配对，实时同步</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        🎤 录音控制
+                        <span class="badge" id="statusBadge" style="background:#9ca3af;">待启动</span>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-primary" id="btnStart">
+                            <span class="status-dot" id="dotIndicator"></span>
+                            开始录音
+                        </button>
+                        <button class="btn btn-outline" id="btnStop">⏹ 停止</button>
+                        <button class="btn btn-outline" id="btnClear">🗑 清空</button>
+                    </div>
+                    <div style="margin-top:10px;font-size:13px;color:#5a6e8a;">
+                        💡 支持 Chrome / Edge，需允许麦克风权限
+                    </div>
+                </div>
+
+                <!-- 显示当前访问地址（便于部署） -->
+                <div style="font-size:12px;color:#8a9ab0;background:#f0f4ff;padding:8px 12px;border-radius:12px;word-break:break-all;">
+                    🌐 当前页面地址：<span id="pageUrlDisplay"></span>
+                </div>
+            </div>
+
+            <!-- 右栏：转写 + AI分析 -->
+            <div class="right-col">
+                <div class="card">
+                    <div class="card-title">
+                        📝 实时转写
+                        <span class="badge" style="background:#6b8ab0;">实时</span>
+                    </div>
+                    <div class="transcript-box" id="transcriptBox">
+                        <span class="placeholder">👆 点击「开始录音」，说话内容将实时显示…</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        🤖 AI 三要素检查
+                        <span class="badge" style="background:#8b5cf6;">自动分析</span>
+                    </div>
+                    <div class="analysis-box" id="analysisBox">
+                        <span class="empty">等待转写内容后自动分析…</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================================================================
+        //  1. 元素引用
+        // ================================================================
+        const transcriptBox = document.getElementById('transcriptBox');
+        const analysisBox = document.getElementById('analysisBox');
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+        const btnClear = document.getElementById('btnClear');
+        const dotIndicator = document.getElementById('dotIndicator');
+        const statusBadge = document.getElementById('statusBadge');
+        const connStatus = document.getElementById('connStatus');
+        const peerIdDisplay = document.getElementById('peerIdDisplay');
+        const roomIdDisplay = document.getElementById('roomIdDisplay');
+        const clientCount = document.getElementById('clientCount');
+        const pageUrlDisplay = document.getElementById('pageUrlDisplay');
+
+        // ================================================================
+        //  2. 全局状态
+        // ================================================================
+        let fullTranscript = ''; // 累积最终文本
+        let isRecording = false;
+        let recognition = null;
+        let restartTimeout = null;
+
+        // PeerJS 相关
+        let peer = null;
+        let connections = []; // 所有连接的客户端（手机）
+        let isHost = false; // 是否为主机（负责录音和发送）
+        let roomId = null;
+
+        // ================================================================
+        //  3. 初始化 PeerJS 和房间
+        // ================================================================
+        function initPeer() {
+            // 生成唯一房间 ID (8位)
+            roomId = generateRoomId();
+            roomIdDisplay.textContent = roomId;
+
+            // 从 URL 获取 room 参数
+            const urlParams = new URLSearchParams(window.location.search);
+            const joinRoom = urlParams.get('room');
+
+            if (joinRoom) {
+                // 作为客户端加入
+                isHost = false;
+                const clientPeer = new Peer();
+                clientPeer.on('open', (id) => {
+                    peerIdDisplay.textContent = `本机 ID: ${id} (客户端)`;
+                    // 连接到主机
+                    const conn = clientPeer.connect(joinRoom);
+                    setupClientConnection(conn);
+                    // 同时监听主机发来的连接（备用）
+                    clientPeer.on('connection', (incoming) => {
+                        setupClientConnection(incoming);
+                    });
+                    updateStatus('connecting', '⏳ 正在连接主机...');
+                });
+                clientPeer.on('error', (err) => {
+                    console.error('客户端错误:', err);
+                    updateStatus('offline', '❌ 连接失败，请检查网络或房间号');
+                });
+                peer = clientPeer;
+            } else {
+                // 作为主机
+                isHost = true;
+                const hostPeer = new Peer(roomId); // 使用固定 ID 作为房间号
+                hostPeer.on('open', (id) => {
+                    peerIdDisplay.textContent = `本机 ID: ${id} (主机)`;
+                    updateStatus('online', '✅ 主机已就绪，等待扫码连接');
+                });
+                hostPeer.on('connection', (conn) => {
+                    // 手机客户端连接上来
+                    connections.push(conn);
+                    setupHostConnection(conn);
+                    clientCount.textContent = `已连接设备: ${connections.length}`;
+                    updateStatus('online', `✅ 已连接 ${connections.length} 个设备`);
+                });
+                hostPeer.on('error', (err) => {
+                    console.error('主机错误:', err);
+                    // 如果 ID 被占用，可能是重复打开，提示
+                    if (err.type === 'unavailable-id') {
+                        alert('房间号已被占用，请刷新页面生成新房间。');
+                    }
+                });
+                peer = hostPeer;
+            }
+
+            // 显示当前页面 URL（供部署参考）
+            pageUrlDisplay.textContent = window.location.href;
+
+            // 生成二维码（包含房间参数）
+            generateQR(roomId);
+        }
+
+        function generateRoomId() {
+            const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+            let id = '';
+            for (let i = 0; i < 8; i++) {
+                id += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return id;
+        }
+
+        function generateQR(room) {
+            const qrContainer = document.getElementById('qrcode');
+            qrContainer.innerHTML = '';
+            // 构建二维码内容：当前页面 URL + ?room=房间号
+            let url = window.location.href.split('?')[0];
+            // 如果 URL 末尾没有 '?' 则添加
+            const qrText = url + (url.includes('?') ? '&' : '?') + 'room=' + room;
+            try {
+                new QRCode(qrContainer, {
+                    text: qrText,
+                    width: 160,
+                    height: 160,
+                    colorDark: '#1a2b4a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            } catch (e) {
+                qrContainer.innerHTML = '<div style="padding:20px;color:#5a6e8a;">⚠️ 二维码生成失败，请刷新</div>';
+            }
+        }
+
+        // ================================================================
+        //  4. PeerJS 连接处理
+        // ================================================================
+        function setupHostConnection(conn) {
+            conn.on('open', () => {
+                console.log('主机：客户端已连接');
+                // 发送当前完整转录文本和 AI 分析
+                sendDataToClient(conn);
+            });
+            conn.on('data', (data) => {
+                // 客户端可发送控制指令（如开始/停止录音），此处可选实现
+                if (data.type === 'control') {
+                    if (data.action === 'start') {
+                        startRecording();
+                    } else if (data.action === 'stop') {
+                        stopRecording();
+                    }
+                }
+            });
+            conn.on('close', () => {
+                connections = connections.filter(c => c !== conn);
+                clientCount.textContent = `已连接设备: ${connections.length}`;
+                updateStatus('online', `✅ 已连接 ${connections.length} 个设备`);
+            });
+        }
+
+        function setupClientConnection(conn) {
+            conn.on('open', () => {
+                console.log('客户端：与主机建立连接');
+                updateStatus('online', '✅ 已连接到主机，实时同步中');
+                // 可发送控制指令（如需要）
+            });
+            conn.on('data', (data) => {
+                // 接收来自主机的转录和AI分析
+                if (data.type === 'transcript') {
+                    fullTranscript = data.fullTranscript;
+                    updateTranscriptDisplay('');
+                } else if (data.type === 'analysis') {
+                    renderAnalysis(data.analysisResult);
+                } else if (data.type === 'clear') {
+                    fullTranscript = '';
+                    updateTranscriptDisplay('');
+                    analysisBox.innerHTML = '<span class="empty">等待转写内容后自动分析…</span>';
+                } else if (data.type === 'status') {
+                    // 同步录音状态
+                    if (data.isRecording) {
+                        updateUI(true);
+                    } else {
+                        updateUI(false);
+                    }
+                }
+            });
+            conn.on('close', () => {
+                updateStatus('offline', '❌ 与主机断开连接');
+            });
+        }
+
+        // 主机向所有客户端发送数据
+        function broadcastToClients(data) {
+            connections.forEach(conn => {
+                if (conn.open) {
+                    conn.send(data);
+                }
+            });
+        }
+
+        // 发送当前转写和AI分析
+        function sendDataToClient(conn) {
+            if (fullTranscript) {
+                conn.send({ type: 'transcript', fullTranscript });
+                const result = analyzeThreeElements(fullTranscript);
+                conn.send({ type: 'analysis', analysisResult: result });
+            }
+        }
+
+        // 广播更新
+        function broadcastUpdate() {
+            if (!isHost) return;
+            // 发送转录
+            broadcastToClients({ type: 'transcript', fullTranscript });
+            // 发送AI分析
+            const result = analyzeThreeElements(fullTranscript);
+            broadcastToClients({ type: 'analysis', analysisResult: result });
+            // 发送录音状态
+            broadcastToClients({ type: 'status', isRecording });
+        }
+
+        // ================================================================
+        //  5. 状态更新UI
+        // ================================================================
+        function updateStatus(state, msg) {
+            if (state === 'online') {
+                connStatus.className = 'connection-status status-online';
+                connStatus.textContent = msg;
+            } else if (state === 'offline') {
+                connStatus.className = 'connection-status status-offline';
+                connStatus.textContent = msg;
+            } else if (state === 'connecting') {
+                connStatus.className = 'connection-status status-waiting';
+                connStatus.textContent = msg;
+            } else {
+                connStatus.className = 'connection-status status-waiting';
+                connStatus.textContent = msg;
+            }
+        }
+
+        function updateUI(recording) {
+            if (recording) {
+                btnStart.textContent = '🔴 录音中';
+                btnStart.classList.add('recording');
+                dotIndicator.classList.add('active');
+                statusBadge.textContent = '● 录音中';
+                statusBadge.style.background = '#22c55e';
+            } else {
+                btnStart.textContent = '🎙️ 开始录音';
+                btnStart.classList.remove('recording');
+                dotIndicator.classList.remove('active');
+                statusBadge.textContent = '⏸ 已停止';
+                statusBadge.style.background = '#9ca3af';
+            }
+        }
+
+        // ================================================================
+        //  6. 语音识别（同之前，但增加广播）
+        // ================================================================
+        function createRecognition() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) {
+                alert('您的浏览器不支持语音识别，请使用 Chrome 或 Edge。');
+                return null;
+            }
+            const rec = new SR();
+            rec.lang = 'zh-CN';
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.maxAlternatives = 1;
+            return rec;
+        }
+
+        function startRecording() {
+            if (isRecording) return;
+            if (!recognition) {
+                recognition = createRecognition();
+                if (!recognition) return;
+
+                recognition.onresult = function(event) {
+                    let interim = '';
+                    let final = '';
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const result = event.results[i];
+                        const text = result[0].transcript;
+                        if (result.isFinal) {
+                            final += text;
+                        } else {
+                            interim += text;
+                        }
+                    }
+                    if (final) {
+                        fullTranscript += final;
+                    }
+                    updateTranscriptDisplay(interim);
+                    // 广播更新（仅主机）
+                    if (isHost) {
+                        broadcastUpdate();
+                    }
+                    // 触发AI分析（仅主机）
+                    if (final && isHost) {
+                        const result = analyzeThreeElements(fullTranscript);
+                        renderAnalysis(result);
+                        // 广播AI分析
+                        broadcastToClients({ type: 'analysis', analysisResult: result });
+                    }
+                };
+
+                recognition.onend = function() {
+                    if (isRecording) {
+                        if (restartTimeout) clearTimeout(restartTimeout);
+                        restartTimeout = setTimeout(() => {
+                            try {
+                                if (isRecording && recognition) {
+                                    recognition.start();
+                                }
+                            } catch (e) {}
+                        }, 300);
+                    } else {
+                        updateUI(false);
+                        if (isHost) {
+                            broadcastToClients({ type: 'status', isRecording: false });
+                        }
+                    }
+                };
+
+                recognition.onerror = function(event) {
+                    console.warn('语音错误:', event.error);
+                    if (event.error === 'not-allowed') {
+                        alert('请允许麦克风权限');
+                        stopRecording();
+                        return;
+                    }
+                    if (event.error === 'no-speech' || event.error === 'audio-capture') {
+                        // 忽略
+                    } else {
+                        if (isRecording) {
+                            try { recognition.stop(); } catch (e) {}
+                            setTimeout(() => {
+                                if (isRecording && recognition) {
+                                    try { recognition.start(); } catch (e) {}
+                                }
+                            }, 500);
+                        }
+                    }
+                };
+            }
+
+            try {
+                recognition.start();
+                isRecording = true;
+                updateUI(true);
+                if (isHost) {
+                    broadcastToClients({ type: 'status', isRecording: true });
+                }
+            } catch (e) {
+                if (e.name === 'InvalidStateError') {
+                    try { recognition.stop(); } catch (ex) {}
+                    setTimeout(() => {
+                        try {
+                            recognition.start();
+                            isRecording = true;
+                            updateUI(true);
+                            if (isHost) {
+                                broadcastToClients({ type: 'status', isRecording: true });
+                            }
+                        } catch (err) {
+                            alert('启动录音失败，请刷新页面重试。');
+                        }
+                    }, 200);
+                } else {
+                    alert('启动录音失败: ' + e.message);
+                }
+            }
+        }
+
+        function stopRecording() {
+            isRecording = false;
+            if (restartTimeout) {
+                clearTimeout(restartTimeout);
+                restartTimeout = null;
+            }
+            if (recognition) {
+                try { recognition.stop(); } catch (e) {}
+            }
+            updateUI(false);
+            if (isHost) {
+                broadcastToClients({ type: 'status', isRecording: false });
+            }
+            updateTranscriptDisplay('');
+        }
+
+        function clearTranscript() {
+            fullTranscript = '';
+            updateTranscriptDisplay('');
+            analysisBox.innerHTML = '<span class="empty">等待转写内容后自动分析…</span>';
+            if (isHost) {
+                broadcastToClients({ type: 'clear' });
+                broadcastToClients({ type: 'transcript', fullTranscript: '' });
+            }
+        }
+
+        // ================================================================
+        //  7. 更新显示
+        // ================================================================
+        function updateTranscriptDisplay(interim) {
+            let displayText = fullTranscript;
+            if (interim) {
+                displayText += (displayText ? '\n' : '') + '✏️ ' + interim;
+            }
+            if (!displayText) {
+                transcriptBox.innerHTML = '<span class="placeholder">👆 点击「开始录音」后，说话内容将实时显示在这里…</span>';
+                return;
+            }
+            let html = escapeHtml(fullTranscript);
+            if (interim) {
+                html += (html ? '\n' : '') + '<span class="interim">✏️ ' + escapeHtml(interim) + '</span>';
+            }
+            transcriptBox.innerHTML = html;
+            transcriptBox.scrollTop = transcriptBox.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ================================================================
+        //  8. AI 三要素分析（与之前相同）
+        // ================================================================
+        function analyzeThreeElements(text) {
+            if (!text || text.trim().length < 5) {
+                return { allPass: false, details: null, suggestions: ['内容太少，请多说一些'] };
+            }
+            const t = text.trim();
+            const mainIdeaKeywords = ['我认为', '我觉得', '我的看法', '我的观点', '我的想法', '核心', '关键', '主要', '重点', '本质', '根本', '目的是', '目标是', '旨在', '为了', '总结', '概括', '总体', '整体', '大致', '问题在于', '关键在于', '重要的是', '我想说', '我要讲', '今天讲', '今天聊'];
+            const hasMainIdea = mainIdeaKeywords.some(kw => t.includes(kw)) || t.length > 30;
+            const contentKeywords = ['例如', '比如', '比方说', '像', '具体', '详细', '明确', '清晰', '数据', '数字', '统计', '比例', '百分比', '第一', '第二', '第三', '首先', '其次', '最后', '因为', '所以', '由于', '因此', '情况', '事实', '实际', '现实', '方案', '计划', '步骤', '流程', '方法'];
+            const hasNumbers = /\d+/.test(t);
+            const hasContent = contentKeywords.some(kw => t.includes(kw)) || hasNumbers || t.split(/[，,。.、；;：:！!？?]/).length > 3;
+            const feelingKeywords = ['感觉', '觉得', '认为', '以为', '开心', '高兴', '兴奋', '激动', '感动', '温暖', '难过', '伤心', '失望', '遗憾', '担忧', '担心', '喜欢', '爱', '讨厌', '恨', '反感', '希望', '期待', '渴望', '向往', '感谢', '感恩', '珍惜', '重要', '美好', '优秀', '很棒', '不错', '挺好', '可惜', '遗憾', '幸运', '幸福', '心情', '情绪', '心态', '感受', '我', '我们'];
+            const hasFeeling = feelingKeywords.some(kw => t.includes(kw)) || /[！!？?]/.test(t);
+            const details = {
+                mainIdea: { passed: hasMainIdea, reason: hasMainIdea ? '✅ 检测到中心观点' : '❌ 缺少中心意思' },
+                content: { passed: hasContent, reason: hasContent ? '✅ 检测到具体内容' : '❌ 缺少具体内容' },
+                feeling: { passed: hasFeeling, reason: hasFeeling ? '✅ 检测到感受表达' : '❌ 缺少感受' }
+            };
+            const allPass = hasMainIdea && hasContent && hasFeeling;
+            const suggestions = [];
+            if (!hasMainIdea) suggestions.push('💡 加入"我认为/核心是"等引出中心');
+            if (!hasContent) suggestions.push('💡 补充数据、例子或详细描述');
+            if (!hasFeeling) suggestions.push('💡 加入"我觉得/感觉"等表达感受');
+            if (allPass) suggestions.push('🎉 三要素齐全！');
+            return { allPass, details, suggestions };
+        }
+
+        function renderAnalysis(result) {
+            if (!result.details) {
+                analysisBox.innerHTML = '<span class="empty">内容较少，继续说话…</span>';
+                return;
+            }
+            const d = result.details;
+            let html = `
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #e8edf6;">
+                    <span style="font-size:20px;">${result.allPass ? '✅' : '📋'}</span>
+                    <span style="font-weight:600;font-size:16px;color:${result.allPass ? '#16a34a' : '#1a2b4a'};">
+                        ${result.allPass ? '🎉 三要素齐全！' : '📝 检查结果'}
+                    </span>
+                </div>
+            `;
+            const items = [
+                { key: '中心意思', passed: d.mainIdea.passed, reason: d.mainIdea.reason, icon: '🎯' },
+                { key: '具体内容', passed: d.content.passed, reason: d.content.reason, icon: '📄' },
+                { key: '感受', passed: d.feeling.passed, reason: d.feeling.reason, icon: '💭' }
+            ];
+            items.forEach(item => {
+                html += `
+                    <div class="detail-item">
+                        <span class="icon">${item.icon}</span>
+                        <span style="font-weight:500;min-width:60px;">${item.key}</span>
+                        <span style="color:${item.passed ? '#16a34a' : '#dc2626'};">
+                            ${item.passed ? '✅' : '❌'}
+                        </span>
+                        <span style="color:#4a5f7a;font-size:13px;">${item.reason}</span>
+                    </div>
+                `;
+            });
+            if (result.suggestions && result.suggestions.length > 0) {
+                html += `
+                    <div style="margin-top:10px;padding-top:10px;border-top:1px solid #e8edf6;font-size:13px;color:#4a5f7a;">
+                        ${result.suggestions.map(s => '• ' + s).join('<br>')}
+                    </div>
+                `;
+            }
+            analysisBox.innerHTML = html;
+        }
+
+        // ================================================================
+        //  9. 按钮事件绑定
+        // ================================================================
+        btnStart.addEventListener('click', startRecording);
+        btnStop.addEventListener('click', stopRecording);
+        btnClear.addEventListener('click', clearTranscript);
+
+        // ================================================================
+        //  10. 启动
+        // ================================================================
+        initPeer();
+
+        // 页面关闭时清理
+        window.addEventListener('beforeunload', function() {
+            if (recognition) {
+                try { recognition.abort(); } catch (e) {}
+            }
+            if (peer) {
+                peer.destroy();
+            }
+        });
+    </script>
+</body>
+</html>
